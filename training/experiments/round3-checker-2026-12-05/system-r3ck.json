@@ -1,0 +1,38 @@
+{
+ "candidate_at": "2026-12-05",
+ "frozen_at": "2026-12-06",
+ "detector": "runs/centrefix-v1/downloaded-16/centrefix-v1/epochs/epoch_13",
+ "checker": {
+  "light mast": "experiments/round3-checker-2026-12-05/run8r3",
+  "lightning rod tower": "experiments/round3-checker-2026-12-05/run8r3",
+  "other classes": "experiments/round3-checker-2026-12-05/run7r3"
+ },
+ "mix": {
+  "coef": [
+   1.622578730811573,
+   0.5702547090182888
+  ],
+  "intercept": 5.130557696875916
+ },
+ "thresholds": {
+  "0.5": 0.9916802669830025,
+  "1": 0.9785885029484617,
+  "2": 0.945087870221272,
+  "5": 0.8494955270149557,
+  "10": 0.6701929884142084,
+  "20": 0.4410919485671855
+ },
+ "validation": {
+  "found_at": {
+   "0.5": 0.8511111111111112,
+   "1": 0.8777777777777778,
+   "2": 0.9033333333333333,
+   "5": 0.9311111111111111,
+   "10": 0.9433333333333334,
+   "20": 0.9555555555555556
+  },
+  "labels": "data-v10 stadium rule",
+  "note": "856 validation scenes, agreed reading, reviewed verdicts, 60 m cap"
+ },
+ "adopted": "user decision 2026-12-06 ~06:20 (adoption rule: validation 91.3% at 2/km2 under check_mix vs 89.0% current, stacks 58->64 and rods 10->11, light-mast test 1 86 vs 87 of 99 at the default cut-off with 2 vs 3 random-tile false alarms, treated as noise); decided before any test was scored; cut-offs refitted after reviewing the 8 unreviewed validation false alarms above the 5/km2 cut-off (fa-review/r3ck: 1 real, 2 mistake, 5 unsure)"
+}

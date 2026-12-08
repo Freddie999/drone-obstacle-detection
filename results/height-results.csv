@@ -1,0 +1,7 @@
+group,n,median_absolute_error_m,median_absolute_percentage_error,within_20_percent
+Reference set - clear,25,3.18,11.4,0.64
+Reference set - fallback,191,15.66,31.2,0.272
+Reference set - all,216,15.07,29.7,0.315
+Leave-one-city-out,216,18.39,38.4,0.292
+Three-city test,207,11.5,25.5,0.415
+Philadelphia - all,98,12.35,29.3,0.286

@@ -1,0 +1,37 @@
+{
+ "candidate_at": "2026-11-30",
+ "frozen_at": "2026-12-01",
+ "detector": "runs/centrefix-v1/downloaded-16/centrefix-v1/epochs/epoch_13",
+ "checker": {
+  "light mast": "experiments/winter-2026-11-30/run8w",
+  "lightning rod tower": "experiments/winter-2026-11-30/run8w",
+  "other classes": "experiments/winter-2026-11-30/run7w"
+ },
+ "mix": {
+  "coef": [
+   1.6933200277782157,
+   0.6174686379011977
+  ],
+  "intercept": 5.68974582776649
+ },
+ "thresholds": {
+  "0.5": 0.995471827960722,
+  "1": 0.98523222243383,
+  "2": 0.9684003085061799,
+  "5": 0.9027158175910202,
+  "10": 0.7685287083869805,
+  "20": 0.5846821496768797
+ },
+ "validation": {
+  "found_at": {
+   "0.5": 0.7811111111111111,
+   "1": 0.8333333333333334,
+   "2": 0.8788888888888889,
+   "5": 0.9155555555555556,
+   "10": 0.9366666666666666,
+   "20": 0.9477777777777778
+  },
+  "labels": "data-v10 stadium rule",
+  "note": "856 validation scenes, agreed reading, reviewed verdicts, 60 m cap"
+ }
+}
