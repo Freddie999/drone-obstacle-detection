@@ -16,6 +16,18 @@ Open [Evaluation results](notebooks/evaluation-results.ipynb) to inspect the pub
 
 Philadelphia used city orthophotography at 7.6 cm per pixel, compared with 3–4 cm for earlier tests. The verifier had seen separate Philadelphia sites during training. This test evaluates transfer to a different image source. At the default threshold, the two Nearmap tests met the target by point estimate. Philadelphia fell below the 90% recall target.
 
+## Explore the results in 3D
+
+[Open the 3D explorer](https://freddie999.github.io/portfolio/reports/drone-obstacles/explore/) to fly over the Memphis, Oklahoma City and Portland test, where every scored obstacle stands as a column at its true height. A slider moves the threshold and recalculates recall, false positives per km² and precision. A second view shows every place the system flagged across 91 km² of south-east Atlanta, with my review verdicts and estimated heights. The map uses OpenStreetMap data and no aerial imagery.
+
+The app is one HTML page and two data files in [web/explorer](web/explorer/). To run it locally from the repository root:
+
+```sh
+uv run --no-project --python 3.12 python -m http.server 8000 --directory web/explorer
+```
+
+Then open http://localhost:8000. [export_web_data.py](training/experiments/website-3d-2026-12-13/export_web_data.py) wrote the data files from the frozen evaluation outputs and checks that the page reproduces the published counts at both thresholds.
+
 ## Code and notebooks
 
 | Directory | Contents |
@@ -24,6 +36,7 @@ Philadelphia used city orthophotography at 7.6 cm per pixel, compared with 3–4
 | [training](training/) | Scene preparation, detector training, native-resolution verification, location matching and GeoJSON inference. |
 | [training/heights](training/heights/) | Shadow geometry, FAA evaluation, geographic transfer and a synthetic end-to-end height test. |
 | [training/experiments](training/experiments/) | Frozen operating settings, verifier inference, and scoring code for validation, the geographic tests and Philadelphia. Dated directories preserve the original scripts’ relative paths. |
+| [web/explorer](web/explorer/) | The interactive 3D results map, with the test obstacles, false-positive places, Atlanta review verdicts and heights it draws. |
 
 ## Run the synthetic height check
 
@@ -37,7 +50,7 @@ The test renders synthetic overlapping tiles and checks shadow geometry, height 
 
 ## Training and inference inputs
 
-The training notebooks use a Colab GPU and the packages in [requirements-colab.txt](training/colab/requirements-colab.txt). The research scripts expect reviewed COCO-style scene manifests, matching imagery and, for inference, detector and verifier checkpoints. Set model paths in a copy of the frozen configuration when using your own trained weights. Historical evaluation scripts expect their original prediction files and review verdicts. The repository distributes source and aggregate results. Licensed imagery, object-level inventories, model checkpoints, and private annotation exports are separate inputs.
+The training notebooks use a Colab GPU and the packages in [requirements-colab.txt](training/colab/requirements-colab.txt). The research scripts expect reviewed COCO-style scene manifests, matching imagery and, for inference, detector and verifier checkpoints. Set model paths in a copy of the frozen configuration when using your own trained weights. Historical evaluation scripts expect their original prediction files and review verdicts. The repository distributes source, aggregate results and the point data behind the 3D explorer. Licensed imagery, object-level inventories, model checkpoints, and private annotation exports are separate inputs.
 
 From the training directory, with those inputs available:
 

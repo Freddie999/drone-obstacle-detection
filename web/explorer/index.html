@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Interactive 3D map of the drone-obstacle detector's results: every test obstacle at its real height, found or missed, with a live cut-off slider, and every place flagged in south-east Atlanta.">
+<title>Explore the results in 3D · Finding and Measuring Drone Obstacles · Frederick Abalo</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous">
+<style>
+/* Same look as the report page (its light and dark tokens), system sans. Dark by default, with the light basemap as an option.
+   Map colours are set in the script: the dataviz reference palette's light and dark steps of its first three hues, plus a
+   neutral grey drawn as a ring, validated all-pairs for CVD against each basemap. Orange and aqua sit below 3:1 on white,
+   so every colour is named in the legend with its count and the data is also given as a table. */
+:root{color-scheme:light;--bg:#ffffff;--ink:#14212b;--soft:#4a5560;--line:#e3e1da;--accent:#b04e12;--panel:#ffffffee;--btn:#ffffff;--plane:#fafaf8}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#101418;--ink:#e8ecef;--soft:#a9b3ba;--line:#2c3a44;--accent:#f5a766;--panel:#15191dee;--btn:#182027;--plane:#0c0c0c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif}
+a{color:var(--accent)}
+html,body{height:100%}
+/* Full-window app: text and controls in a scrolling sidebar on the left, the map fills the rest. */
+.app{display:grid;grid-template-columns:minmax(330px,400px) 1fr;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"head map" "side map";height:100vh;height:100dvh}
+.head{grid-area:head;padding:18px 22px 10px;border-right:1px solid var(--line)}
+.side{grid-area:side;overflow:auto;padding:4px 22px 28px;border-right:1px solid var(--line)}
+.back{font-size:14px;text-decoration:none}
+h1{font-size:26px;line-height:1.15;margin:8px 0 6px;text-wrap:balance}
+.lead{color:var(--soft);margin:0;font-size:14.5px;line-height:1.5}
+.stage{grid-area:map;position:relative;min-height:0;overflow:hidden}
+#map{position:absolute;inset:0}
+.side h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:0 0 8px;font-weight:650}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.seg button,.btn{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:999px;padding:5px 11px;cursor:pointer}
+.seg .seglabel{font-size:13.5px;align-self:center;margin-right:2px;color:var(--soft)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:hover,.seg button:hover{border-color:var(--ink)}
+.stat{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px;margin:8px 0 6px}
+.stat b{font-variant-numeric:tabular-nums;text-align:right}
+.big{font-size:28px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:var(--soft)}
+label.slider{display:block;font-size:13.5px;margin:12px 0 2px}
+input[type=range]{width:100%;accent-color:var(--ink)}
+.marks{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px}
+.legend{list-style:none;padding:0;margin:10px 0 0;font-size:13.5px}
+.legend li{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;margin:4px 0}
+.legend i{width:12px;height:12px;border-radius:3px;display:block}
+.legend i.ring{background:transparent!important;border:2.5px solid;border-radius:50%}
+.legend b{font-variant-numeric:tabular-nums}
+.cities{font-size:13px;color:var(--soft);margin:4px 0 0}
+.toggles{display:flex;flex-direction:column;gap:4px;font-size:13.5px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.hint{font-size:12.5px;color:var(--soft);margin:8px 0 0}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:var(--bg)}
+/* map controls follow the theme (invert + hue-rotate keeps the compass colours) */
+:root[data-theme="dark"] .maplibregl-ctrl-group{background:var(--btn);box-shadow:0 0 0 1px var(--line)}
+:root[data-theme="dark"] .maplibregl-ctrl-group button+button{border-top-color:var(--line)}
+:root[data-theme="dark"] .maplibregl-ctrl-icon,:root[data-theme="dark"] .maplibregl-ctrl-attrib-button{filter:invert(1) hue-rotate(180deg)}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib,:root[data-theme="dark"] .maplibregl-ctrl-attrib.maplibregl-compact{background:#182027e6;color:var(--soft)}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib a{color:var(--soft)}
+.maplibregl-popup-close-button{color:var(--ink);font-size:16px}
+.maplibregl-popup-content{background:var(--bg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;color:var(--ink);padding:10px 12px;border-radius:8px}
+.pop h3{font-size:14.5px;margin:0 0 4px}
+.pop .tag{display:inline-block;font-size:12px;font-weight:650;padding:1px 7px;border-radius:999px;color:#fff;margin-bottom:6px}
+.pop dl{display:grid;grid-template-columns:auto auto;gap:1px 10px;margin:0;font-size:13px}
+.pop dt{color:var(--soft)}
+.pop dd{margin:0;font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line);padding:10px 0}
+details.notes{margin-top:14px;font-size:14px;line-height:1.5}
+details.notes p{margin:8px 0}
+summary{cursor:pointer;font-weight:600;font-size:14.5px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}
+th,td{text-align:left;padding:4px 5px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}
+th{font-weight:650;color:var(--soft)}
+.zoomhint{position:absolute;top:12px;left:12px;right:56px;width:fit-content;margin:0 auto;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 12px;font-size:13.5px;line-height:1.3;display:flex;gap:10px;align-items:center;box-shadow:0 2px 10px #0000001a}
+.zoomhint .btn{flex:none;white-space:nowrap}
+.zoomhint[hidden]{display:none}
+.err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:30px;color:var(--soft);background:var(--plane)}
+@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 64vh auto;grid-template-areas:"head" "map" "side";height:auto}.head,.side{border-right:none}.side{overflow:visible;padding-top:12px}.zoomhint{top:10px;left:10px;right:50px;font-size:12.5px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="head">
+  <a class="back" href="https://freddie999.github.io/portfolio/work/drone-obstacles/">← Back to the report</a>
+  <h1>Explore the results in 3D</h1>
+  <p class="lead">Every scored test obstacle stands at its real height, coloured by whether the system found it. Move the cut-off to see the trade-off between missed obstacles and false positives, or switch to the full run over south-east Atlanta.</p>
+</header>
+<div class="stage">
+    <div id="map" role="region" aria-label="3D map of results"></div>
+    <div class="zoomhint" id="zoomhint" hidden><span>Zoom in to see each obstacle as a column at true height</span><button type="button" class="btn" id="tallest">Show the tallest</button></div>
+    <div class="err" id="err"><p>The 3D map needs WebGL, which this browser does not provide. The same data is listed in the tables at the end of the side panel.</p></div>
+</div>
+<aside class="side" aria-label="Map controls, results and notes">
+      <h2>Area</h2>
+      <div class="seg" role="group" aria-label="Area">
+        <button type="button" data-area="test" aria-pressed="true">Three-city test</button>
+        <button type="button" data-area="atlanta" aria-pressed="false">Atlanta run</button>
+      </div>
+
+      <div id="test-panel">
+        <div class="seg" role="group" aria-label="City">
+          <button type="button" data-city="Memphis" aria-pressed="true">Memphis</button>
+          <button type="button" data-city="Oklahoma City" aria-pressed="false">Oklahoma City</button>
+          <button type="button" data-city="Portland" aria-pressed="false">Portland</button>
+        </div>
+        <div aria-live="polite">
+          <div class="big" id="recall">–</div>
+          <div class="sub" id="recall-sub">obstacles found</div>
+          <div class="stat">
+            <span>False positives per km² of random ground</span><b id="fpr">–</b>
+            <span>Precision</span><b id="prec">–</b>
+          </div>
+          <p class="cities" id="cities"></p>
+        </div>
+        <label class="slider" for="cut">Cut-off on the combined score: <b id="cutv">–</b></label>
+        <input type="range" id="cut" min="0.849" max="0.995" step="0.001" value="0.945">
+        <div class="marks"><span>0.849 looser</span><span>0.995</span></div>
+        <div class="quick">
+          <button type="button" class="btn" id="set-default">Default (0.945)</button>
+          <button type="button" class="btn" id="set-looser">Looser (0.849)</button>
+          <button type="button" class="btn" id="next-miss">Next missed obstacle →</button>
+        </div>
+        <ul class="legend" id="legend-test"></ul>
+      </div>
+
+      <div id="atl-panel" hidden>
+        <div class="big" id="atl-prec">–</div>
+        <div class="sub">precision over all 298 places flagged at the default cut-off</div>
+        <div class="stat"><span>False positives per km² (90.9 km²)</span><b id="atl-fpr">–</b></div>
+        <ul class="legend" id="legend-atl"></ul>
+        <p class="hint">Atlanta has no complete answer key, so recall cannot be measured here. I reviewed every place by eye. Heights are estimates: winter shadows over bare trees are unreliable, so most fall back to the typical height of the class.</p>
+      </div>
+
+      <div class="toggles">
+        <div class="seg" role="group" aria-label="Basemap"><span class="seglabel">Basemap</span><button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button><button type="button" data-theme-btn="light" aria-pressed="false">Light</button></div>
+        <label><input type="checkbox" id="t-build" checked> 3D buildings (OpenStreetMap)</label>
+        <label><input type="checkbox" id="t-win" checked> <span id="t-win-label">Random-ground windows</span></label>
+      </div>
+      <p class="hint">Drag to pan; right-drag, Ctrl-drag or two-finger drag to tilt; scroll or pinch to zoom. Click a column or dot for details. Heights are true, with no exaggeration.</p>
+
+<details class="notes" open>
+    <summary>What the map shows</summary>
+
+  <p><strong>Three-city test.</strong> This is the second new-city test: Memphis, Oklahoma City and Portland, cities the system never saw in training or tuning. The 209 scored obstacles are FAA Digital Obstacle File records at least 30 m tall, plus obstacles I added while reviewing the frames blind, before any model was run. I scored the system once. A column's height is the FAA height. Obstacles I added have no FAA height and are drawn at 30 m, the minimum height they were judged to have.</p>
+  <p><strong>False positives</strong> are counted per place on 300 random 90 m windows (2.43 km² in total) after a blind review, as in the report. Places I judged to be real structures missing from the answer key are grey rings and do not count. The slider stops at the looser cut-off, 0.849, because the review covered every alert above it.</p>
+  <p><strong>Atlanta.</strong> These are all 298 places the system flagged over 90.9 km² of south-east Atlanta at the default cut-off. Each is coloured by my verdict: 165 true positives, 131 false positives and 2 uncertain. False positives are drawn as flat discs and the uncertain places as grey rings, because they are not obstacles.</p>
+  <p>The map shows coordinates, classes, scores, heights and verdicts only. No aerial imagery is used: both basemaps and the 3D buildings come from <a href="https://openfreemap.org">OpenFreeMap</a>, built from OpenStreetMap data.</p>
+  </details>
+  <details>
+    <summary>Three-city test as a table (at the current cut-off)</summary>
+    <table id="tbl-test"><thead><tr><th>City</th><th>Class</th><th>Result</th><th>Score</th><th>FAA (m)</th><th>Est. (m)</th></tr></thead><tbody></tbody></table>
+  </details>
+  <details>
+    <summary>Atlanta places as a table</summary>
+    <table id="tbl-atl"><thead><tr><th>Class</th><th>Verdict</th><th>Score</th><th>Est. (m)</th><th>Method</th></tr></thead><tbody></tbody></table>
+  </details>
+</aside>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
+<script>
+(async function () {
+  // Map colours per basemap. found / missed / false positive are the dataviz reference palette's first three hues, light and
+  // dark steps; the neutral grey (real but not in the key, uncertain) is drawn as a ring, not a disc, and its step is chosen
+  // to stay apart from the three hues. Checked all-pairs with the dataviz validator against #ffffff and the dark basemap #0c0c0c.
+  const PAL = {
+    dark:  {found: '#338ced', missed: '#e76624', fp: '#00a888', neutral: '#c2c7cc', ring: '#0c0c0c', line: '#9c9c9c', build: '#2b3036'},
+    light: {found: '#257de0', missed: '#f47230', fp: '#00b894', neutral: '#5f676f', ring: '#ffffff', line: '#4a5560'}
+  };
+  const STYLE = {dark: 'https://tiles.openfreemap.org/styles/dark', light: 'https://tiles.openfreemap.org/styles/liberty'};
+  let theme = 'dark', C = PAL.dark;
+  const R = 6;                    // column radius in metres (obstacles are thin; wide enough to see and click)
+  const ADDED_H = 30;             // obstacles added in review have no FAA height: drawn at the 30 m threshold
+  const [T, A] = await Promise.all(['data/test3.json', 'data/atlanta.json'].map(u => fetch(u).then(r => r.json())));
+  const CUT = T.meta.cutoffs, KM2 = T.meta.random_km2, N = T.obstacles.length;
+  const bbox = pts => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
+  const VIEWS = {};
+  for (const c of ['Memphis', 'Oklahoma City', 'Portland']) VIEWS[c] = bbox(T.obstacles.filter(o => o.city === c).map(o => [o.lon, o.lat]));
+  VIEWS.atlanta = bbox(A.outline.coordinates.flat(A.outline.type === 'MultiPolygon' ? 2 : 1));
+  const pad = () => window.innerWidth > 760 ? 50 : 24;
+  // zoom at which a column of height h fills about 220 px of a tilted view (MapLibre: 512 px world at zoom 0)
+  const zoomFor = (h, lat) => Math.max(15, Math.min(17.5, Math.log2(78271.5 * Math.cos(lat * Math.PI / 180) / (h * 0.88 / 220))));
+  const pressCity = c => document.querySelectorAll('[data-city]').forEach(x => x.setAttribute('aria-pressed', x.dataset.city === c));
+  const fmtH = h => h == null ? '–' : Math.round(h);
+  const pct = x => (100 * x).toFixed(1) + '%';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const METHOD = {shadow: 'from its shadow', class_prior: 'typical height of the class'};
+  const closePopups = () => document.querySelectorAll('.maplibregl-popup').forEach(p => p.remove());
+  const tBuild = document.getElementById('t-build'), tWin = document.getElementById('t-win');
+
+  let area = 'test', cut = CUT.default, missIdx = -1, map = null;
+  const cutEl = document.getElementById('cut');
+  cutEl.min = CUT.looser.toFixed(3); cutEl.value = CUT.default.toFixed(3);
+
+  function circle(lon, lat, r) {
+    const dx = r / (111320 * Math.cos(lat * Math.PI / 180)), dy = r / 110574, ring = [];
+    for (let k = 0; k <= 20; k++) { const a = 2 * Math.PI * k / 20; ring.push([lon + dx * Math.cos(a), lat + dy * Math.sin(a)]); }
+    return {type: 'Polygon', coordinates: [ring]};
+  }
+  const isFP = f => f.score >= cut && cut > f.lo;
+  const pt = (lon, lat, p) => ({type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: p});
+  const col = (lon, lat, p) => ({type: 'Feature', geometry: circle(lon, lat, R), properties: p});
+
+  // obstacles and true positives: a column at height; false positives: a flat disc; neutral places: a ring only
+  function testFeatures() {
+    const pts = [], cols = [];
+    T.obstacles.forEach((o, i) => {
+      const p = {kind: 'obstacle', i, color: o.score >= cut ? C.found : C.missed, h: o.h_faa ?? ADDED_H, ring: false};
+      pts.push(pt(o.lon, o.lat, p)); cols.push(col(o.lon, o.lat, p));
+    });
+    T.false_positives.forEach((f, i) => {
+      if (!isFP(f)) return;
+      const p = {kind: 'fp', i, color: C.fp, h: 2, ring: false};
+      pts.push(pt(f.lon, f.lat, p)); cols.push(col(f.lon, f.lat, p));
+    });
+    T.real_not_in_key.forEach((f, i) => pts.push(pt(f.lon, f.lat, {kind: 'real', i, color: C.neutral, h: 0, ring: true})));
+    return {pts, cols};
+  }
+  function atlFeatures() {
+    const pts = [], cols = [];
+    A.places.forEach((q, i) => {
+      if (q.verdict === 'unsure') { pts.push(pt(q.lon, q.lat, {kind: 'atl', i, color: C.neutral, h: 0, ring: true})); return; }
+      const real = q.verdict === 'real', p = {kind: 'atl', i, color: real ? C.found : C.fp, h: real ? (q.h_est ?? 30) : 2, ring: false};
+      pts.push(pt(q.lon, q.lat, p)); cols.push(col(q.lon, q.lat, p));
+    });
+    return {pts, cols};
+  }
+  const fc = f => ({type: 'FeatureCollection', features: f});
+  const sw = c => `<i style="background:${c}"></i>`;
+  const swRing = c => `<i class="ring" style="border-color:${c}"></i>`;
+
+  function stats() {
+    const tp = T.obstacles.filter(o => o.score >= cut).length;
+    const fpAll = T.false_positives.filter(isFP).length, fpRand = T.false_positives.filter(f => f.random_ground && isFP(f)).length;
+    document.getElementById('recall').textContent = pct(tp / N);
+    document.getElementById('recall-sub').textContent = `obstacles found: ${tp} of ${N}`;
+    document.getElementById('fpr').textContent = `${(fpRand / KM2).toFixed(2)} (${fpRand})`;
+    document.getElementById('prec').textContent = pct(tp / (tp + fpAll));
+    document.getElementById('cutv').textContent = cut.toFixed(3);
+    document.getElementById('cities').textContent = ['Memphis', 'Oklahoma City', 'Portland'].map(c => {
+      const os = T.obstacles.filter(o => o.city === c); return `${c} ${os.filter(o => o.score >= cut).length}/${os.length}`; }).join(' · ');
+    const miss = N - tp, real = T.real_not_in_key.length;
+    document.getElementById('legend-test').innerHTML =
+      `<li>${sw(C.found)}Found (true positive)<b>${tp}</b></li>` +
+      `<li>${sw(C.missed)}Missed at this cut-off<b>${miss}</b></li>` +
+      `<li>${sw(C.fp)}False positive (all scenes)<b>${fpAll}</b></li>` +
+      `<li>${swRing(C.neutral)}Real structure, not in the answer key<b>${real}</b></li>`;
+    const rows = T.obstacles.slice().sort((a, b) => a.city.localeCompare(b.city) || a.score - b.score).map(o =>
+      `<tr><td>${o.city}</td><td>${o.cls}</td><td>${o.score >= cut ? 'Found' : 'Missed'}</td><td>${o.score.toFixed(3)}</td><td>${fmtH(o.h_faa)}</td><td>${fmtH(o.h_est)}</td></tr>`);
+    document.querySelector('#tbl-test tbody').innerHTML = rows.join('');
+  }
+  function atlStats() {
+    const n = {real: 0, mistake: 0, unsure: 0}; A.places.forEach(q => n[q.verdict]++);
+    const tot = A.places.length;
+    document.getElementById('atl-prec').textContent = pct(n.real / tot);
+    document.getElementById('atl-fpr').textContent = (n.mistake / A.meta.area_km2).toFixed(2);
+    document.getElementById('legend-atl').innerHTML =
+      `<li>${sw(C.found)}True positive<b>${n.real}</b></li>` +
+      `<li>${sw(C.fp)}False positive<b>${n.mistake}</b></li>` +
+      `<li>${swRing(C.neutral)}Uncertain<b>${n.unsure}</b></li>`;
+    const V = {real: 'True positive', mistake: 'False positive', unsure: 'Uncertain'};
+    document.querySelector('#tbl-atl tbody').innerHTML = A.places.slice().sort((a, b) => b.score - a.score).map(q =>
+      `<tr><td>${q.cls}</td><td>${V[q.verdict]}</td><td>${q.score.toFixed(3)}</td><td>${fmtH(q.h_est)}</td><td>${METHOD[q.h_method] || '–'}</td></tr>`).join('');
+  }
+  stats(); atlStats();
+
+  // basemap switch: page tokens, map colours, legend and the basemap itself all follow it
+  function setTheme(t) {
+    theme = t; C = PAL[t]; document.documentElement.dataset.theme = t;
+    document.querySelectorAll('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', x.dataset.themeBtn === t));
+    stats(); atlStats();
+    if (map) { closePopups(); map.setStyle(STYLE[t], {diff: false}); }   // overlays are re-added on 'style.load'
+  }
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.onclick = () => { if (b.dataset.themeBtn !== theme) setTheme(b.dataset.themeBtn); });
+
+  const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
+  if (!window.maplibregl || !gl) { document.getElementById('err').style.display = 'grid'; return; }
+  map = new maplibregl.Map({container: 'map', style: STYLE[theme],
+    bounds: [[VIEWS.Memphis[0], VIEWS.Memphis[1]], [VIEWS.Memphis[2], VIEWS.Memphis[3]]], fitBoundsOptions: {padding: pad()},
+    pitch: 55, bearing: -18, maxPitch: 80, attributionControl: {compact: true}});
+  map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'top-right');
+  map.on('error', e => console.warn(e && e.error));
+  const fit = (key, pitch, bearing) => map.fitBounds([[VIEWS[key][0], VIEWS[key][1]], [VIEWS[key][2], VIEWS[key][3]]], {padding: pad(), pitch, bearing, speed: 1.3, maxZoom: 13});
+  const vis = on => on ? 'visible' : 'none';
+  const square = b => ({type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: [[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]]}});
+
+  // runs on the first style and again after every basemap switch, from the current state
+  function addOverlays() {
+    if (!map.getLayer('building-3d') && map.getSource('openmaptiles')) {
+      // the dark style has flat footprints only: extrude the same OpenStreetMap buildings, below the labels
+      const firstSymbol = map.getStyle().layers.find(l => l.type === 'symbol');
+      map.addLayer({id: 'building-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
+        paint: {'fill-extrusion-color': C.build, 'fill-extrusion-opacity': 0.85,
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 0], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0]}},
+        firstSymbol && firstSymbol.id);
+    } else if (map.getLayer('building-3d')) map.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.55);
+    if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', vis(tBuild.checked));
+    const f = area === 'test' ? testFeatures() : atlFeatures();
+    map.addSource('wins', {type: 'geojson', data: fc(T.random_windows.map(square))});
+    map.addSource('atl-outline', {type: 'geojson', data: {type: 'Feature', properties: {}, geometry: A.outline}});
+    map.addSource('cols', {type: 'geojson', data: fc(f.cols)});
+    map.addSource('pts', {type: 'geojson', data: fc(f.pts)});
+    map.addLayer({id: 'wins', type: 'line', source: 'wins', layout: {visibility: vis(area === 'test' && tWin.checked)},
+      paint: {'line-color': C.line, 'line-width': 1, 'line-opacity': 0.55}});
+    map.addLayer({id: 'atl-outline', type: 'line', source: 'atl-outline', layout: {visibility: vis(area === 'atlanta' && tWin.checked)},
+      paint: {'line-color': C.line, 'line-width': 1.5, 'line-dasharray': [3, 2]}});
+    map.addLayer({id: 'cols', type: 'fill-extrusion', source: 'cols', minzoom: 12,
+      paint: {'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92}});
+    const ring = ['==', ['get', 'ring'], true];
+    map.addLayer({id: 'pts', type: 'circle', source: 'pts',
+      paint: {'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 3.2, 12, 5, 16, 6.5],
+        'circle-stroke-color': ['case', ring, ['get', 'color'], C.ring], 'circle-stroke-width': ['case', ring, 2.2, 1.2], 'circle-pitch-alignment': 'map',
+        // filled dots fade once the columns take over; rings have no fill and stay at full strength
+        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 13, ['case', ring, 0, 1], 15, ['case', ring, 0, 0.35]]}});
+  }
+  map.on('style.load', addOverlays);
+
+  map.on('load', () => {
+    const refresh = () => {
+      const f = area === 'test' ? testFeatures() : atlFeatures();
+      if (map.getSource('cols')) { map.getSource('cols').setData(fc(f.cols)); map.getSource('pts').setData(fc(f.pts)); }
+      closePopups();   // a popup's found/missed tag is tied to the old cut-off
+    };
+    cutEl.addEventListener('input', () => { cut = +cutEl.value; stats(); refresh(); });
+    const setCut = v => { cut = v; cutEl.value = v.toFixed(3); stats(); refresh(); };
+    document.getElementById('set-default').onclick = () => setCut(CUT.default);
+    document.getElementById('set-looser').onclick = () => setCut(CUT.looser);
+
+    const baseOf = p => { const d = p.kind === 'obstacle' ? T.obstacles[p.i] : p.kind === 'fp' ? T.false_positives[p.i] : p.kind === 'real' ? T.real_not_in_key[p.i] : A.places[p.i]; return [d.lon, d.lat]; };
+    const tag = (c, text) => `<span class="tag" style="background:${c};color:${c === PAL.dark.neutral ? '#0b0b0b' : '#fff'}">${text}</span>`;
+    function popup(props) {
+      let html = '';
+      if (props.kind === 'obstacle') {
+        const o = T.obstacles[props.i], found = o.score >= cut;
+        html = `<div class="pop">${tag(found ? C.found : C.missed, `${found ? 'Found' : 'Missed'} at ${cut.toFixed(3)}`)}` +
+          `<h3>${esc(o.cls)}, ${esc(o.city)}</h3><dl><dt>System score</dt><dd>${o.score.toFixed(3)}</dd>` +
+          `<dt>FAA height</dt><dd>${o.h_faa == null ? 'not listed (drawn at 30 m)' : o.h_faa.toFixed(1) + ' m'}</dd>` +
+          `<dt>Estimated height</dt><dd>${o.h_est == null ? '–' : o.h_est.toFixed(1) + ' m, ' + (METHOD[o.h_method] || '')}</dd>` +
+          `<dt>Source</dt><dd>${esc(o.source)}</dd></dl></div>`;
+      } else if (props.kind === 'fp') {
+        const f = T.false_positives[props.i];
+        html = `<div class="pop">${tag(C.fp, 'False positive')}<h3>Alert as ${esc(f.label)}, ${esc(f.city)}</h3>` +
+          `<dl><dt>System score</dt><dd>${f.score.toFixed(3)}</dd><dt>Ground</dt><dd>${f.random_ground ? 'random window (counts per km²)' : 'obstacle scene'}</dd></dl></div>`;
+      } else if (props.kind === 'real') {
+        const f = T.real_not_in_key[props.i];
+        html = `<div class="pop">${tag(C.neutral, 'Real, not in the key')}<h3>${esc(f.label)}, ${esc(f.city)}</h3>` +
+          `<p class="sub" style="margin:0">A real structure the answer key did not list, so the alert on it is not a false positive.</p></div>`;
+      } else {
+        const q = A.places[props.i], V = {real: ['True positive', C.found], mistake: ['False positive', C.fp], unsure: ['Uncertain', C.neutral]}[q.verdict];
+        html = `<div class="pop">${tag(V[1], V[0])}<h3>Alert as ${esc(q.cls)}, Atlanta</h3>` +
+          `<dl><dt>System score</dt><dd>${q.score.toFixed(3)}</dd>` +
+          (q.verdict === 'real' ? `<dt>Estimated height</dt><dd>${q.h_est == null ? '–' : q.h_est.toFixed(1) + ' m, ' + (METHOD[q.h_method] || '')}</dd>` : '') + `</dl></div>`;
+      }
+      new maplibregl.Popup({closeButton: true, maxWidth: '300px', anchor: 'top', offset: 10}).setLngLat(baseOf(props)).setHTML(html).addTo(map);
+    }
+    for (const id of ['pts', 'cols']) {
+      map.on('click', id, e => popup(e.features[0].properties));
+      map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
+      map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
+    }
+    const flyToItem = (props, lon, lat, h) => {
+      closePopups();
+      map.flyTo({center: [lon, lat], zoom: zoomFor(h, lat), pitch: 62, bearing: -25, speed: 1.4, offset: [0, -40]});
+      map.once('moveend', () => popup(props));
+    };
+    document.getElementById('next-miss').onclick = () => {
+      const miss = T.obstacles.map((o, i) => ({o, i})).filter(x => x.o.score < cut).sort((a, b) => a.o.city.localeCompare(b.o.city));
+      if (!miss.length) return;
+      missIdx = (missIdx + 1) % miss.length; const m = miss[missIdx];
+      pressCity(m.o.city);
+      flyToItem({kind: 'obstacle', i: m.i}, m.o.lon, m.o.lat, m.o.h_faa ?? ADDED_H);
+    };
+    document.getElementById('tallest').onclick = () => {
+      if (area === 'test') {
+        const i = T.obstacles.reduce((b, o, k) => (o.h_faa ?? 0) > (T.obstacles[b].h_faa ?? 0) ? k : b, 0), o = T.obstacles[i];
+        pressCity(o.city); flyToItem({kind: 'obstacle', i}, o.lon, o.lat, o.h_faa);
+      } else {
+        const real = A.places.map((q, k) => k).filter(k => A.places[k].verdict === 'real');
+        const i = real.reduce((b, k) => (A.places[k].h_est ?? 0) > (A.places[b].h_est ?? 0) ? k : b, real[0]), q = A.places[i];
+        flyToItem({kind: 'atl', i}, q.lon, q.lat, q.h_est ?? 30);
+      }
+    };
+    const hint = document.getElementById('zoomhint');
+    const showHint = () => { hint.hidden = map.getZoom() >= 13.5; };
+    map.on('zoomend', showHint); showHint();
+    document.querySelectorAll('[data-city]').forEach(b => b.onclick = () => {
+      pressCity(b.dataset.city);
+      fit(b.dataset.city, 55, -18);
+    });
+    const setWinVis = () => {
+      if (!map.getLayer('wins')) return;
+      map.setLayoutProperty('wins', 'visibility', vis(area === 'test' && tWin.checked));
+      map.setLayoutProperty('atl-outline', 'visibility', vis(area === 'atlanta' && tWin.checked));
+    };
+    document.querySelectorAll('[data-area]').forEach(b => b.onclick = () => {
+      area = b.dataset.area;
+      document.querySelectorAll('[data-area]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      document.getElementById('test-panel').hidden = area !== 'test'; document.getElementById('atl-panel').hidden = area !== 'atlanta';
+      document.getElementById('t-win-label').textContent = area === 'test' ? 'Random-ground windows' : 'Area reviewed (outline)';
+      setWinVis(); refresh(); if (area === 'test') pressCity('Memphis');
+      fit(area === 'atlanta' ? 'atlanta' : 'Memphis', area === 'atlanta' ? 50 : 55, area === 'atlanta' ? -15 : -18);
+    });
+    tBuild.onchange = () => { if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', vis(tBuild.checked)); };
+    tWin.onchange = setWinVis;
+  });
+})();
+</script>
+</body>
+</html>
